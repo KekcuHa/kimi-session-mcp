@@ -15,12 +15,6 @@ Built to scratch an itch also tracked upstream as [kimi-code#4232](https://githu
 
 Delivery uses Kimi's native prompt queue. With `steer=true` a running turn can also consume the message immediately. No broker and no permanent MCP process: Kimi launches the server over stdio.
 
-## Choosing between kimi-sessions and AgentMBX
-
-Use `kimi-sessions` for live local Kimi conversations, including parallel workers in one workspace. Use AgentMBX for another machine, offline delivery, persistent threads and mailbox receipts.
-
-Kimi web 2.6.1 and AgentMBX 0.5.58 share one `mbx` MCP process between conversations in a workspace. Do not assign separate AgentMBX identities to parallel hosted workers: a new conversation can inherit another conversation's lease. This limitation concerns AgentMBX integration, not `kimi-sessions`.
-
 ## Requirements
 
 - Node.js 22 or newer.
@@ -150,12 +144,6 @@ MCP-сервер для обмена текстовыми сообщениями
 - `ManageSession` — архивирование, восстановление, перезагрузка, перехват и удаление сеанса через colon-эндпоинты Kimi. Удаление необратимо и требует `confirm: true`.
 
 Для доставки используется штатная очередь промптов Kimi. Параметр `steer=true` дополнительно позволяет активному ходу принять сообщение сразу. Собственный брокер и постоянный MCP-процесс не нужны: Kimi запускает сервер через stdio.
-
-## Выбор между kimi-sessions и AgentMBX
-
-Для живых локальных разговоров Kimi, включая параллельных workers в одном workspace, используй `kimi-sessions`. AgentMBX нужен для другой машины, offline-доставки, постоянных тредов и почтовых квитанций.
-
-Kimi web 2.6.1 и AgentMBX 0.5.58 разделяют один `mbx` MCP-процесс между разговорами workspace. Не назначай отдельные AgentMBX identity параллельным hosted workers: новый разговор может унаследовать lease другого разговора. Это ограничение интеграции AgentMBX, а не `kimi-sessions`.
 
 ## Требования
 

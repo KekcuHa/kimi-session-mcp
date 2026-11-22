@@ -1,5 +1,8 @@
 # Журнал изменений
 
+## [0.0.8] — 2026-11-22
+- README: removed the section comparing kimi-sessions with AgentMBX — AgentMBX is no longer used.
+
 ## [0.0.7] — 2026-11-20
 - `GetMessages`: поддержка Kimi Code ≥ 2.7 — маршрут `GET /api/v1/sessions/{id}/messages` убран в 2.7.0 (404), история читается через `GET /api/v1/sessions/{id}/agents/main/turns`. Реализован fallback: сначала старый маршрут, при 404 — новый (предупреждение пришло от внешнего пользователя на Windows, Kimi 2.7.0; форма ответа снята с изолированно поднятого сервера 2.7.2). Ограничение fallback: `after_id` не поддержан, возвращается последняя страница ходов; проверено на 2.6.0 и 2.7.2.
 
