@@ -1,5 +1,8 @@
 # Журнал изменений
 
+## [0.0.9] — 2026-11-29
+- README: замеренное время жизни prompt-кеша Kimi Code (~30 минут от последнего хода; хиты ≤ 26 мин, миссы ≥ 44 мин) и его связь с таймингом `compact`. Заодно в русской секции описание `ManageSession` дополнено действием `compact` (отставало с 0.0.6).
+
 ## [0.0.8] — 2026-11-22
 - README: removed the section comparing kimi-sessions with AgentMBX — AgentMBX is no longer used.
 

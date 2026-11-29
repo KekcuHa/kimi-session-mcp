@@ -13,6 +13,8 @@ Built to scratch an itch also tracked upstream as [kimi-code#4232](https://githu
 - `GetMessages` — read a session's recent text messages, including replies from other sessions. On Kimi Code ≥ 2.7 it automatically switches to the new `GET /sessions/{id}/agents/main/turns` route (the old `/messages` route was removed in 2.7.0; `after_id` is not supported by the fallback).
 - `ManageSession` — archive, restore, reload, take over, compact or delete a session through Kimi's colon endpoints. `compact` starts context compaction (same as the `/compact` command). Deletion is irreversible and requires `confirm: true`.
 
+Note on `compact` timing: the Kimi Code prompt cache lives ~30 minutes since the session's last turn (measured 2026-11-29 from `usage.record` frames in `wire.jsonl`: cache hits after idle ≤ 26 min, full misses ≥ 44 min; the documented 5m/1h TTLs of the Kimi API Platform do not apply to the subscription coding endpoint). Compacting an idle session within that window keeps the follow-up turn on a warm cache; afterwards the full context is re-billed.
+
 Delivery uses Kimi's native prompt queue. With `steer=true` a running turn can also consume the message immediately. No broker and no permanent MCP process: Kimi launches the server over stdio.
 
 ## Requirements
@@ -141,7 +143,9 @@ MCP-сервер для обмена текстовыми сообщениями
 - `ListAgents` — список неархивированных сеансов с названием, ID, рабочим каталогом и занятостью.
 - `SendMessage` — отправка текста по точному названию или `session_…` ID, с указанием отправителя и адреса ответа.
 - `GetMessages` — чтение последних текстовых сообщений сеанса, включая ответы других сеансов.
-- `ManageSession` — архивирование, восстановление, перезагрузка, перехват и удаление сеанса через colon-эндпоинты Kimi. Удаление необратимо и требует `confirm: true`.
+- `ManageSession` — архивирование, восстановление, перезагрузка, перехват и удаление сеанса через colon-эндпоинты Kimi. `compact` запускает сжатие контекста (эквивалент команды `/compact`). Удаление необратимо и требует `confirm: true`.
+
+Про тайминг `compact`: prompt-кеш Kimi Code живёт ~30 минут от последнего хода сеанса (замер 29.11.2026 по фреймам `usage.record` в `wire.jsonl`: хиты при простое ≤ 26 мин, полные миссы при ≥ 44 мин; документированные TTL 5m/1h из Kimi API Platform к подписочному coding-эндпоинту не относятся). Сжатие простаивающего сеанса в этом окне оставляет следующий ход на тёплом кеше; позже контекст тарифицируется заново по полной длине.
 
 Для доставки используется штатная очередь промптов Kimi. Параметр `steer=true` дополнительно позволяет активному ходу принять сообщение сразу. Собственный брокер и постоянный MCP-процесс не нужны: Kimi запускает сервер через stdio.
 
