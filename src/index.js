@@ -8,7 +8,7 @@ import { KimiApi } from "./kimi-api.js";
 const api = new KimiApi();
 const server = new McpServer({
   name: "kimi-session-mcp",
-  version: "0.1.2",
+  version: "0.1.3",
 });
 
 function result(value) {
@@ -76,16 +76,18 @@ server.registerTool("ManageSession", {
 
 server.registerTool("GetMessages", {
   title: "Read Kimi Code session messages",
-  description: "Read recent text messages from a session, newest first. Useful for collecting another session's reply; it does not mark messages as read.",
+  description: "Read recent text messages from a session, newest first. Useful for collecting another session's reply; it does not mark messages as read. If the server serves a stale in-memory copy of a CLI-held session (session.updated_at is newer than the last message), the result carries stale: true; pass refresh: true to reload the session from disk and re-read.",
   inputSchema: {
     session: z.string().min(1).describe("Exact session name or session_ ID"),
     limit: z.number().int().min(1).max(100).default(10).describe("Maximum number of messages"),
     after_id: z.string().optional().describe("Return messages newer than this message ID"),
+    refresh: z.boolean().default(false).describe("Reload the session from disk when stale history is detected, then re-read"),
   },
 }, async (args) => handle(() => api.getMessages({
   session: args.session,
   limit: args.limit,
   afterId: args.after_id,
+  refresh: args.refresh,
 })));
 
 await server.connect(new StdioServerTransport());

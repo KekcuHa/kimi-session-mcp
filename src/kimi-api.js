@@ -263,15 +263,41 @@ export class KimiApi {
     return { action, session: target, result: data };
   }
 
-  async getMessages({ session, limit = 10, afterId }) {
+  async getMessages({ session, limit = 10, afterId, refresh = false }) {
     const target = await this.resolveSession(session);
+    let page = await this.fetchMessagesPage(target, limit, afterId);
+    let refreshed = false;
+    // Сервер отдаёт историю из своей in-memory копии сеанса и не перечитывает
+    // wire.jsonl, пока CLI пишет туда новые ходы: session.updated_at при этом
+    // свежий, а последнее сообщение старое. Единственный способ синхронизации —
+    // :reload (close+resume, копия CLI не затрагивается). Детект: updated_at
+    // заметно новее времени последнего сообщения.
+    if (isStale(target, page.messages)) {
+      if (refresh) {
+        await this.request(`/api/v1/sessions/${encodeURIComponent(target.id)}:reload`, {
+          method: "POST",
+          body: {},
+        });
+        page = await this.fetchMessagesPage(target, limit, afterId);
+        refreshed = true;
+      }
+    }
+    const stale = isStale(target, page.messages);
+    return {
+      ...page,
+      session: (await this.resolveSession(session)),
+      ...(stale ? { stale: true, hint: "History is stale: the server serves its in-memory copy while the CLI wrote newer turns. Call with refresh: true (or ManageSession action=reload) to re-read from disk." } : { stale: false }),
+      ...(refreshed ? { refreshed: true } : {}),
+    };
+  }
+
+  async fetchMessagesPage(target, limit, afterId) {
     const params = new URLSearchParams({ page_size: String(limit) });
     if (afterId) params.set("after_id", afterId);
     try {
       // kimi-code < 2.7
       const page = await this.request(`/api/v1/sessions/${encodeURIComponent(target.id)}/messages?${params}`);
       return {
-        session: target,
         has_more: page.has_more,
         messages: page.items.map((message) => ({
           id: message.id,
@@ -300,6 +326,20 @@ export class KimiApi {
         });
       }
     }
-    return { session: target, has_more: data.has_more, messages };
+    return { has_more: data.has_more, messages };
   }
+}
+
+const STALE_MARGIN_MS = 30000;
+
+// updated_at сессии заметно новее последнего сообщения — сервер держит
+// устаревшую in-memory копию, а CLI уже записал новые ходы на диск.
+function isStale(session, messages) {
+  const updatedAt = Date.parse(session?.updated_at || "");
+  if (!Number.isFinite(updatedAt)) return false;
+  const newest = messages.reduce((max, message) => {
+    const ts = Date.parse(message.created_at || "");
+    return Number.isFinite(ts) && ts > max ? ts : max;
+  }, 0);
+  return newest > 0 && updatedAt - newest > STALE_MARGIN_MS;
 }
