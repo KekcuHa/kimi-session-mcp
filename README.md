@@ -12,6 +12,7 @@ Built to scratch an itch also tracked upstream as [kimi-code#4232](https://githu
 - `SendMessage` — send text to a session by exact title or `session_…` ID, with sender and reply-to.
 - `GetMessages` — read a session's recent text messages, including replies from other sessions. On Kimi Code ≥ 2.7 it automatically switches to the new `GET /sessions/{id}/agents/main/turns` route (the old `/messages` route was removed in 2.7.0; `after_id` is not supported by the fallback).
 - `ManageSession` — archive, restore, reload, take over, compact or delete a session through Kimi's colon endpoints. `compact` starts context compaction (same as the `/compact` command). Deletion is irreversible and requires `confirm: true`.
+- `CreateSession` — create a session the way a manual choice in the web/desktop UI does: resolves the workspace by the normalized folder path and prefers the managed (`wm_*`) workspace, so the session lands in the same project as manually created ones. Passing a bare `workspace_root` to the API routes to a separate implicit (`wd_*`) bucket — which is why API/CLI sessions used to show up in a different project than manual ones with the identical cwd. Trailing slashes are normalized; otherwise `/path/` would spawn yet another implicit bucket.
 
 Note on `compact` timing: the Kimi Code prompt cache lives ~30 minutes since the session's last turn (measured 2026-11-29 from `usage.record` frames in `wire.jsonl`: cache hits after idle ≤ 26 min, full misses ≥ 44 min; the documented 5m/1h TTLs of the Kimi API Platform do not apply to the subscription coding endpoint). Compacting an idle session within that window keeps the follow-up turn on a warm cache; afterwards the full context is re-billed.
 
@@ -147,6 +148,7 @@ MCP-сервер для обмена текстовыми сообщениями
 - `SendMessage` — отправка текста по точному названию или `session_…` ID, с указанием отправителя и адреса ответа.
 - `GetMessages` — чтение последних текстовых сообщений сеанса, включая ответы других сеансов.
 - `ManageSession` — архивирование, восстановление, перезагрузка, перехват и удаление сеанса через colon-эндпоинты Kimi. `compact` запускает сжатие контекста (эквивалент команды `/compact`). Удаление необратимо и требует `confirm: true`.
+- `CreateSession` — создание сеанса «как ручной выбор в UI»: workspace резолвится по нормализованному пути папки с предпочтением managed (`wm_*`), поэтому сеанс попадает в тот же проект, что и созданные вручную. Передача голого `workspace_root` в API приводит в отдельный implicit-бакет (`wd_*`) — именно поэтому API/CLI-сеансы показывались в другом проекте при байт-в-байт том же cwd. Завершающие слэши нормализуются: `/path/` иначе создал бы ещё один implicit-бакет с другим хешем.
 
 Про тайминг `compact`: prompt-кеш Kimi Code живёт ~30 минут от последнего хода сеанса (замер 29.11.2026 по фреймам `usage.record` в `wire.jsonl`: хиты при простое ≤ 26 мин, полные миссы при ≥ 44 мин; документированные TTL 5m/1h из Kimi API Platform к подписочному coding-эндпоинту не относятся). Сжатие простаивающего сеанса в этом окне оставляет следующий ход на тёплом кеше; позже контекст тарифицируется заново по полной длине.
 

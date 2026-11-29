@@ -8,7 +8,7 @@ import { KimiApi } from "./kimi-api.js";
 const api = new KimiApi();
 const server = new McpServer({
   name: "kimi-session-mcp",
-  version: "0.1.4",
+  version: "0.1.5",
 });
 
 function result(value) {
@@ -64,8 +64,21 @@ server.registerTool("SendMessage", {
   },
 }, async (args) => handle(() => api.sendMessage(args)));
 
-server.registerTool("ManageSession", {
-  title: "Archive, restore, reload, take over, compact or delete a Kimi Code session",
+server.registerTool("CreateSession", {
+  title: "Create a Kimi Code session in the same project as the UI",
+  description: "Create a session the way a manual choice in the web/desktop UI does: resolves the workspace by the normalized folder path and prefers the managed (wm_*) workspace, so the session appears in the same project as manually created ones. Passing a bare workspace_root would route to a separate implicit (wd_*) bucket. Trailing slashes are normalized; a root with a trailing slash would otherwise spawn a different implicit bucket.",
+  inputSchema: {
+    cwd: z.string().min(1).describe("Working directory of the new session; trailing slashes are normalized away"),
+    title: z.string().optional().describe("Session title"),
+    agent_config: z.record(z.any()).optional().describe("Optional agent_config object passed through to the API (e.g. permission_mode, model, thinking)"),
+  },
+}, async (args) => handle(() => api.createSession({
+  cwd: args.cwd,
+  title: args.title,
+  agentConfig: args.agent_config,
+})));
+
+server.registerTool("ManageSession", {  title: "Archive, restore, reload, take over, compact or delete a Kimi Code session",
   description: "Run a session lifecycle action through the Server API colon endpoints: archive (hides from the default list), restore, reload, takeover (break another holder's lock), compact (start context compaction, same as the /compact command), delete (irreversible, requires confirm=true). Actions map to POST /api/v1/sessions/{id}:{action}.",
   inputSchema: {
     session: z.string().min(1).describe("Exact session name or session_ ID"),

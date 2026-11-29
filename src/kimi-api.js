@@ -264,6 +264,32 @@ export class KimiApi {
     return { action, session: target, result: data };
   }
 
+  async listWorkspaces() {
+    const data = await this.request(`/api/v1/workspaces`);
+    return data?.items || [];
+  }
+
+  // Создание сеанса «как ручной выбор в UI»: managed workspace (wm_*) той же
+  // папки, а не новый implicit-бакет (wd_*). Сравнение путей и передаваемый
+  // workspace_root нормализуются (завершающие слэши срезаются) — вариант пути
+  // со слэшем иначе создаёт отдельный implicit-бакет с другим хешем.
+  async createSession({ cwd, title, agentConfig }) {
+    const raw = String(cwd || "").trim();
+    if (!raw) throw new KimiApiError("cwd cannot be empty", "INVALID_CWD");
+    const normalized = raw.replace(/\/+$/, "") || "/";
+    const match = (await this.listWorkspaces())
+      .filter((w) => String(w.root || "").replace(/\/+$/, "") === normalized)
+      .sort((a, b) => Number(b.kind === "managed") - Number(a.kind === "managed"))[0];
+    const body = match ? { workspace_id: match.id } : { workspace_root: normalized };
+    if (title) body.title = title;
+    if (agentConfig && typeof agentConfig === "object") body.agent_config = agentConfig;
+    const created = await this.request(`/api/v1/sessions`, { method: "POST", body });
+    return {
+      workspace: match ? { id: match.id, kind: match.kind, root: match.root } : null,
+      session: presentSession(created),
+    };
+  }
+
   async getMessages({ session, limit = 10, afterId, refresh = false }) {
     const target = await this.resolveSession(session);
     // Сервер отдаёт историю из своей in-memory копии сеанса и не перечитывает
