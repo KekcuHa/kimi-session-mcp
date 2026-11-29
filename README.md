@@ -112,6 +112,7 @@ Session creation and deletion also go through the API (verified 2026-11-13, Kimi
 
 ## Limitations
 
+- A session held by a live Kimi Code process (e.g. a CLI running in tmux) rejects `SendMessage` with **40931 SESSION_OCCUPIED**: prompt submission requires exclusive ownership, so the channel is one-directional for such sessions (they can send, but not receive). Stale locks of dead processes are auto-reclaimed by the server; the error details include the holder, its liveness (`holder_alive`, checked by pid on this host) and a `hint` with workarounds: relaunch the holding CLI with `KIMI_CODE_SESSION_LOCK=false` (it then never publishes the lock, at the cost of double-attach protection), `ManageSession` `takeover` only for a known-stuck holder, or terminal injection (`tmux send-keys`) as a fallback.
 - One MCP instance talks to one `kimi web` address; no automatic merging of multiple API servers.
 - Kimi picks up MCP config only in **new** sessions: sessions started before `mcp.json` appeared have no `mcp__kimi-sessions__*` tools. Such a recipient will accept a message but will only answer into its own transcript — fetch the reply via `GetMessages`.
 - `ListAgents` shows all unarchived API sessions, including cold ones unloaded from memory, not just open windows.
@@ -257,6 +258,7 @@ POST /api/v1/sessions/<session_id>/profile
 
 ## Ограничения
 
+- Сеанс, который держит живой процесс Kimi Code (например, CLI в tmux), отказывает `SendMessage` ошибкой **40931 SESSION_OCCUPIED**: отправка промпта требует эксклюзивного владения, поэтому канал для таких сеансов односторонний (они могут отправлять, но не принимать). Локи мёртвых процессов сервер отсекает сам; в details ошибки возвращаются holder, его живость (`holder_alive`, проверка pid на этом хосте) и подсказка `hint` с обходами: перезапустить держащий CLI с `KIMI_CODE_SESSION_LOCK=false` (тогда лок не публикуется, ценой защиты от двойного подключения), `ManageSession` `takeover` только для заведомо зависшего держателя, либо фолбэк через терминал (`tmux send-keys`).
 - Один экземпляр MCP работает с одним адресом `kimi web`; автоматического объединения нескольких API-серверов нет.
 - MCP-конфигурация Kimi подхватывается только **новыми** сеансами: у сеансов, запущенных до появления `mcp.json`, инструментов `mcp__kimi-sessions__*` нет. Такой получатель примет сообщение, но ответит только в свой транскрипт — ответ забирать через `GetMessages`.
 - `ListAgents` показывает все неархивированные сеансы API, включая выгруженные из памяти cold sessions, а не только открытые окна.

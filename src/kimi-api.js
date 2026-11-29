@@ -1,5 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
 export class KimiApiError extends Error {
@@ -31,6 +31,33 @@ export function messageText(message) {
     .filter((part) => part.type === "text")
     .map((part) => part.text)
     .join("\n");
+}
+
+// 40931 SESSION_OCCUPIED: сервер требует эксклюзивный лок для POST /prompts.
+// Мёртвые локи сервер отсекает сам (reclaim по pid), поэтому живой holder
+// здесь почти всегда означает работающий CLI/TUI-сеанс. Дополняем details
+// живостью holder'а и подсказкой обходов.
+function enrichOccupiedError(error) {
+  const holder = error.details?.holder;
+  let holderAlive;
+  if (holder && typeof holder.pid === "number" &&
+    (holder.hostname === "" || holder.hostname === hostname())) {
+    try {
+      process.kill(holder.pid, 0);
+      holderAlive = true;
+    } catch (killError) {
+      holderAlive = killError.code === "EPERM";
+    }
+  }
+  return new KimiApiError(error.message, error.code, {
+    ...error.details,
+    holder_alive: holderAlive,
+    hint: "The recipient is held by a live Kimi Code process, so prompt submission is refused by design " +
+      "(stale locks of dead processes are auto-reclaimed). Workarounds: (1) relaunch that CLI with " +
+      "KIMI_CODE_SESSION_LOCK=false so it never publishes the lock (loses double-attach protection); " +
+      "(2) ManageSession action=takeover only when the holder is known to be stuck; " +
+      "(3) inject text into its terminal (e.g. tmux send-keys) as a fallback.",
+  });
 }
 
 export class KimiApi {
@@ -182,10 +209,18 @@ export class KimiApi {
         `To reply, use SendMessage with to=\"${sender.name}\" and from=\"${recipient.name}\".`,
     ].join("\n");
 
-    const prompt = await this.request(`/api/v1/sessions/${encodeURIComponent(recipient.id)}/prompts`, {
-      method: "POST",
-      body: { content: [{ type: "text", text: envelope }] },
-    });
+    let prompt;
+    try {
+      prompt = await this.request(`/api/v1/sessions/${encodeURIComponent(recipient.id)}/prompts`, {
+        method: "POST",
+        body: { content: [{ type: "text", text: envelope }] },
+      });
+    } catch (error) {
+      if (error instanceof KimiApiError && Number(error.code) === 40931) {
+        throw enrichOccupiedError(error);
+      }
+      throw error;
+    }
 
     let steered = false;
     let steerError;
