@@ -17,7 +17,7 @@ export function presentSession(session) {
     name: session.title || session.id,
     title: session.title,
     cwd: session.metadata?.cwd,
-    busy: Boolean(session.busy),
+    busy: session.activity != null ? session.activity !== "idle" : Boolean(session.busy),
     main_turn_active: Boolean(session.main_turn_active),
     pending_interaction: session.pending_interaction,
     last_turn_reason: session.last_turn_reason,
