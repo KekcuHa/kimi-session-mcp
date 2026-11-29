@@ -16,7 +16,8 @@ export function presentSession(session) {
     id: session.id,
     name: session.title || session.id,
     title: session.title,
-    cwd: session.metadata?.cwd,
+    cwd: session.metadata?.cwd ?? session.cwd,
+    workspace_id: session.workspace_id,
     busy: session.activity != null ? session.activity !== "idle" : Boolean(session.busy),
     main_turn_active: Boolean(session.main_turn_active),
     pending_interaction: session.pending_interaction,
@@ -265,30 +266,106 @@ export class KimiApi {
 
   async getMessages({ session, limit = 10, afterId, refresh = false }) {
     const target = await this.resolveSession(session);
-    let page = await this.fetchMessagesPage(target, limit, afterId);
-    let refreshed = false;
     // Сервер отдаёт историю из своей in-memory копии сеанса и не перечитывает
-    // wire.jsonl, пока CLI пишет туда новые ходы: session.updated_at при этом
-    // свежий, а последнее сообщение старое. Единственный способ синхронизации —
-    // :reload (close+resume, копия CLI не затрагивается). Детект: updated_at
-    // заметно новее времени последнего сообщения.
-    if (isStale(target, page.messages)) {
-      if (refresh) {
+    // wire.jsonl, пока CLI пишет туда новые ходы. Если копии в памяти нет,
+    // чтение сеанса, залоченного живым CLI, отказывает 40931. В обоих случаях
+    // спасает прямое чтение wire.jsonl — того же append-only журнала, который
+    // читает сам CLI при продолжении сеанса.
+    let page;
+    let source = "api";
+    try {
+      page = await this.fetchMessagesPage(target, limit, afterId);
+    } catch (error) {
+      if (!(error instanceof KimiApiError) || Number(error.code) !== 40931) throw error;
+      const wireMessages = await this.readWireMessages(target, limit);
+      if (wireMessages === null) throw error;
+      page = { has_more: false, messages: wireMessages };
+      source = "wire.jsonl";
+    }
+    let refreshed = false;
+    if (source === "api" && isStale(target, page.messages) && refresh) {
+      // :reload лечит сталость, но сам требует эксклюзивного лока: на сеансе,
+      // который держит живой CLI, он отказывает тем же 40931 → фолбэк на файл.
+      try {
         await this.request(`/api/v1/sessions/${encodeURIComponent(target.id)}:reload`, {
           method: "POST",
           body: {},
         });
         page = await this.fetchMessagesPage(target, limit, afterId);
         refreshed = true;
+      } catch (error) {
+        if (!(error instanceof KimiApiError) || Number(error.code) !== 40931) throw error;
+        const wireMessages = await this.readWireMessages(target, limit);
+        if (wireMessages !== null) {
+          page = { has_more: false, messages: wireMessages };
+          source = "wire.jsonl";
+        }
       }
     }
-    const stale = isStale(target, page.messages);
+    const stale = source === "api" && isStale(target, page.messages);
     return {
       ...page,
+      source,
       session: (await this.resolveSession(session)),
-      ...(stale ? { stale: true, hint: "History is stale: the server serves its in-memory copy while the CLI wrote newer turns. Call with refresh: true (or ManageSession action=reload) to re-read from disk." } : { stale: false }),
+      ...(stale ? { stale: true, hint: "History is stale: the server serves its in-memory copy while the CLI wrote newer turns. Call with refresh: true — it reloads the session, and for a CLI-held session automatically falls back to reading wire.jsonl from disk." } : { stale: false }),
       ...(refreshed ? { refreshed: true } : {}),
     };
+  }
+
+  // Последние user/assistant сообщения из append-only журнала сеанса на диске.
+  // Учитывает context.undo (откат N последних сообщений). Возвращает null,
+  // если журнал недоступен (нет workspace_id или файла).
+  async readWireMessages(session, limit) {
+    if (!session.workspace_id) return null;
+    const wirePath = join(
+      this.kimiCodeHome, "sessions", session.workspace_id, session.id,
+      "agents", "main", "wire.jsonl",
+    );
+    let raw;
+    try {
+      raw = await readFile(wirePath, "utf8");
+    } catch {
+      return null;
+    }
+    const messages = [];
+    for (const line of raw.split("\n")) {
+      if (!line) continue;
+      let record;
+      try {
+        record = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (record.type === "context.undo") {
+        messages.splice(-Number(record.count) || 0);
+        continue;
+      }
+      if (record.type === "context.append_message") {
+        const message = record.message || {};
+        const text = messageText(message).trim();
+        if (!text) continue;
+        messages.push({
+          id: record.id || record.uuid,
+          role: message.role || "user",
+          created_at: toIso(record.time),
+          text,
+        });
+        continue;
+      }
+      if (record.type === "context.append_loop_event") {
+        const event = record.event || {};
+        if (event.type !== "content.part" || event.part?.type !== "text") continue;
+        const text = (event.part.text || "").trim();
+        if (!text) continue;
+        messages.push({
+          id: event.uuid,
+          role: "assistant",
+          created_at: toIso(record.time),
+          text,
+        });
+      }
+    }
+    return messages.slice(-limit);
   }
 
   async fetchMessagesPage(target, limit, afterId) {
@@ -331,6 +408,10 @@ export class KimiApi {
 }
 
 const STALE_MARGIN_MS = 30000;
+
+function toIso(epochMs) {
+  return Number.isFinite(epochMs) ? new Date(epochMs).toISOString() : undefined;
+}
 
 // updated_at сессии заметно новее последнего сообщения — сервер держит
 // устаревшую in-memory копию, а CLI уже записал новые ходы на диск.
